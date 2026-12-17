@@ -1,0 +1,31 @@
+# 墨奇输入法 Linux 版 —— 白霜方案定制
+# 1. 覆写 engine/processors：shift_commit（组字中 Shift 松开 → 拼音串上屏）
+#    必须排在 ascii_composer 之前（ascii_composer 默认清组字切英文，拼音串会丢）。
+# 2. 覆写 engine/translators：剔除 lua_translator 杂项（数字/金额、计算器、
+#    日期、农历、Unicode），保留核心翻译器。
+# ⚠ 两个列表覆写都必须完整——punct_translator 是标点上屏机制必需（漏掉会
+#   导致标点滞留组字，2026-12-17 实测回归）；不要删 radical_pinyin/
+#   rime_frost_aux/cangjie5/stroke/luna_pinyin 数据（拆字反查/辅码/音形依赖）。
+patch:
+  punctuator/digit_separators: ""
+  engine/processors:
+    - lua_processor@*shift_commit
+    - lua_processor@*select_character
+    - ascii_composer
+    - lua_processor@*aux_lookup_filter*char_processor
+    - recognizer
+    - key_binder
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+  engine/translators:
+    - punct_translator
+    - table_translator@frost_aux
+    - script_translator
+    - table_translator@custom_phrase
+    - table_translator@melt_eng
+    - table_translator@cn_en
+    - table_translator@radical_lookup
+    - lua_translator@*force_gc

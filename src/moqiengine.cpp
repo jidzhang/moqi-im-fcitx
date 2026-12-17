@@ -1,0 +1,239 @@
+//
+//	moqiengine.cpp —— fcitx5 5.0.21 前端实现。
+//
+//	按键语义对齐：MoqiClient.filterKeyDown/onKeyDown + DaemonEngine
+//	（filter 与 process 两阶段合并在 keyEvent 里）。
+//
+#include "moqiengine.h"
+
+#include "moqicandidate.h"
+
+#include <fcitx/addonmanager.h>
+#include <fcitx/inputpanel.h>
+#include <fcitx/text.h>
+#include <fcitx/userinterface.h>
+#include <fcitx-utils/i18n.h>
+#include <fcitx-utils/textformatflags.h>
+
+namespace moqi {
+
+namespace {
+// 修饰位换算（fcitx5-rime 同款）：Alt(Mod1)/CapsLock/Shift/Ctrl/Super 保留，
+// Super→Super2（Gtk 虚拟位），释放键打 IBUS_RELEASE_MASK（1<<30）。
+uint32_t rimeModifiers(const fcitx::Key& rawKey, bool isRelease) {
+  auto states = rawKey.states() &
+                fcitx::KeyStates{fcitx::KeyState::Mod1,
+                                 fcitx::KeyState::CapsLock,
+                                 fcitx::KeyState::Shift,
+                                 fcitx::KeyState::Ctrl,
+                                 fcitx::KeyState::Super};
+  if (states.test(fcitx::KeyState::Super)) {
+    states |= fcitx::KeyState::Super2;
+  }
+  uint32_t mask = static_cast<uint32_t>(states);
+  if (isRelease) mask |= (1u << 30);
+  return mask;
+}
+}  // namespace
+
+MoqiState::MoqiState(MoqiEngine* engine) : engine_(engine) {}
+
+MoqiState::~MoqiState() { releaseSession(); }
+
+rimeapi::SessionId MoqiState::session(bool create) {
+  if (!session_ && create) {
+    session_ = RimeRuntime::instance().createSession();
+  }
+  return session_;
+}
+
+void MoqiState::releaseSession() {
+  if (session_) {
+    RimeRuntime::instance().destroySession(session_);
+    session_ = 0;
+  }
+}
+
+void MoqiState::clearComposition() {
+  if (session_) {
+    RimeRuntime::instance().clearComposition(session_);
+  }
+  tracked_.clear();
+  atCommit_.clear();
+  display_ = DisplayState{};
+  keyComposingBefore_ = false;
+}
+
+void MoqiState::updateUI(fcitx::InputContext* ic) {
+  auto& panel = ic->inputPanel();
+  if (!panel.empty()) {
+    panel.reset();
+  }
+
+  const EngineState& comp = display_.raw;
+  if (comp.compositionLength > 0 && !comp.composition.empty()) {
+    // 拼音串只在候选窗顶部显示（panel preedit），不嵌入应用文本框：
+    // 嵌入串与候选窗内拼音串重复（用户反馈 2026-12-17）。无背景色，
+    // 仅下划线区分组字边界（Windows 微软式）。
+    const int len = comp.compositionLength;
+    const int selStart = comp.selStart;
+    const int selEnd = comp.selEnd;
+    if (selStart >= 0 && selStart <= selEnd && selEnd <= len) {
+      fcitx::Text preedit;
+      if (selStart > 0) {
+        preedit.append(comp.composition.substr(0, selStart),
+                       fcitx::TextFormatFlag::Underline);
+      }
+      if (selStart < selEnd) {
+        preedit.append(comp.composition.substr(selStart, selEnd - selStart),
+                       fcitx::TextFormatFlag::Underline);
+      }
+      if (selEnd < len) {
+        preedit.append(comp.composition.substr(selEnd),
+                       fcitx::TextFormatFlag::Underline);
+      }
+      preedit.setCursor(comp.cursorPos);
+      panel.setPreedit(preedit);
+      // 不嵌入应用文本框（clientPreedit 置空）
+      panel.setClientPreedit(fcitx::Text{});
+    }
+  }
+
+  if (!display_.display.empty()) {
+    panel.setCandidateList(
+        std::make_unique<MoqiCandidateList>(engine_, ic, display_));
+  } else {
+    panel.setCandidateList(nullptr);
+  }
+
+  ic->updatePreedit();
+  ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
+}
+
+MoqiEngine::MoqiEngine(fcitx::Instance* instance)
+    : instance_(instance), core_(EngineCore::instance()),
+      factory_{[this](fcitx::InputContext&) {
+        return new MoqiState(this);
+      }} {
+  instance_->inputContextManager().registerProperty("moqi-state", &factory_);
+}
+
+MoqiEngine::~MoqiEngine() = default;
+
+std::vector<fcitx::InputMethodEntry> MoqiEngine::listInputMethods() {
+  // InputMethodEntry move-only：每次调用现造一份（框架会缓存）。
+  // initializer_list 会拷贝构造（被删），必须走 move。
+  fcitx::InputMethodEntry entry("moqi", _("Moqi Pinyin"), "zh", "moqi");
+  entry.setIcon("moqi").setLabel("\xe5\xa2\xa8");  // 墨
+  std::vector<fcitx::InputMethodEntry> methods;
+  methods.emplace_back(std::move(entry));
+  return methods;
+}
+
+void MoqiEngine::activate(const fcitx::InputMethodEntry&,
+                          fcitx::InputContextEvent& event) {
+  // 首激活即启动引擎（dlopen + deployment），与 daemon 的懒启动一致。
+  core_.ensureEngine();
+  auto* state = this->state(event.inputContext());
+  if (state) {
+    state->session(true);
+  }
+}
+
+void MoqiEngine::deactivate(const fcitx::InputMethodEntry&,
+                            fcitx::InputContextEvent& event) {
+  auto* state = this->state(event.inputContext());
+  if (state && state->display().composing) {
+    state->clearComposition();
+    state->updateUI(event.inputContext());
+  }
+}
+
+void MoqiEngine::reset(const fcitx::InputMethodEntry&,
+                       fcitx::InputContextEvent& event) {
+  auto* state = this->state(event.inputContext());
+  if (state) {
+    state->clearComposition();
+    state->updateUI(event.inputContext());
+  }
+}
+
+void MoqiEngine::keyEvent(const fcitx::InputMethodEntry&, fcitx::KeyEvent& event) {
+  auto* ic = event.inputContext();
+  auto* state = this->state(ic);
+
+  if (!core_.ensureEngine()) return;
+  RimeRuntime& runtime = RimeRuntime::instance();
+  // 部署进行中：透传（与 daemon 维护模式一致）。
+  if (!runtime.maintenanceDone()) return;
+
+  const bool isRelease = event.isRelease();
+  const uint32_t mask = rimeModifiers(event.rawKey(), isRelease);
+  const int keycode = static_cast<int>(event.rawKey().sym());
+
+  // 键前组字状态（DaemonEngine::processKey 的 keyComposing_ 语义）。
+  if (!isRelease) {
+    state->setKeyComposingBefore(state->display().composing);
+  }
+
+  // 组字中按 Shift（松开）：拼音串直接上屏（用户要求 2026-12-17）。
+  // 必须在 process_key 之前拦截——rime 的 ascii_composer 默认行为是
+  // 清空组字并切换英文（拼音串因此"丢失"）。
+  if (isRelease && (event.rawKey().sym() == FcitxKey_Shift_L ||
+                    event.rawKey().sym() == FcitxKey_Shift_R) &&
+      state->keyComposingBefore()) {
+    const std::string raw = runtime.getInput(state->session());
+    if (!raw.empty()) {
+      ic->commitString(raw);
+      runtime.clearComposition(state->session());
+      state->setDisplay(moqi::DisplayState{});
+      state->updateUI(ic);
+    }
+    event.filterAndAccept();
+    return;
+  }
+
+  const DisplayState& before = state->display();
+  const bool handled =
+      core_.processKey(state->session(true), keycode, static_cast<int>(mask),
+                       isRelease, state->keyComposingBefore(),
+                       before.displayPerm, before.displayedCursor,
+                       /*displayedCursorOverride=*/false, before);
+
+  if (!handled) {
+    if (!isRelease) return;  // 透传给应用
+    // 释放键未消费：直接透传。
+    return;
+  }
+
+  // raw 跟踪（updateTrackedRawInput：字母/撇号入串，退格弹出，
+  // 空格/回车/数字快照，ESC 双清）。字母键不会被重映射，原始 sym 即可。
+  const bool digitSelection =
+      !isRelease && mask == 0 && state->keyComposingBefore() &&
+      keycode >= '1' && keycode <= '9';
+  core_.updateTrackedRawInput(state->tracked(), state->atCommit(), keycode,
+                              handled, digitSelection);
+
+  // 键后快照 + 重排 + 提交处理（buildDisplay 内完成 TypoMemory/
+  // ContextualCommits/tracked 清理）。
+  DisplayState disp =
+      core_.buildDisplay(state->session(), state->tracked(), state->atCommit(),
+                         state->commits(), /*candidateCount=*/0);
+  state->setDisplay(std::move(disp));
+
+  if (!state->display().raw.commit.empty()) {
+    ic->commitString(state->display().raw.commit);
+    instance_->resetCompose(ic);
+  }
+
+  state->updateUI(ic);
+  event.filterAndAccept();
+}
+
+fcitx::AddonInstance* MoqiEngineFactory::create(fcitx::AddonManager* manager) {
+  return new MoqiEngine(manager->instance());
+}
+
+}  // namespace moqi
+
+FCITX_ADDON_FACTORY(moqi::MoqiEngineFactory);

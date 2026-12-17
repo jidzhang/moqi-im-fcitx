@@ -1,0 +1,31 @@
+# 构建目录
+build/
+build-deb/
+build-*/
+*/build/
+
+# 打包产物
+*.deb
+*.tar.gz
+*.rpm
+
+# CMake 生成的文件
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+install_manifest.txt
+compile_commands.json
+
+# 编译产物
+*.o
+*.so
+*.a
+*.d
+
+# 编辑器 / 系统文件
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store

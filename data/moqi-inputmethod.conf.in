@@ -1,0 +1,7 @@
+[InputMethod]
+Name=Moqi Pinyin
+Icon=moqi
+Label=墨
+LangCode=zh
+Addon=moqi
+Configurable=False

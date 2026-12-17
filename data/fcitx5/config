@@ -1,0 +1,10 @@
+[Hotkey]
+TriggerKeys=Control+space
+EnumerateWithTriggerKeys=True
+EnumerateSkipFirst=False
+
+[Hotkey/EnumerateForwardKeys]
+0=Control+Shift_L
+
+[Hotkey/EnumerateBackwardKeys]
+0=Control+Shift_L+Shift

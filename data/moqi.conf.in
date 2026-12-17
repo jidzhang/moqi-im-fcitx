@@ -1,0 +1,9 @@
+[Addon]
+Name=Moqi
+Category=InputMethod
+Version=@MOQI_VERSION@
+Author=Moqi Team
+Type=SharedLibrary
+OnDemand=True
+Library=libfcitx5-moqi
+Optional=False
