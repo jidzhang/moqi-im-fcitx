@@ -116,6 +116,41 @@ MoqiEngine::MoqiEngine(fcitx::Instance* instance)
         return new MoqiState(this);
       }} {
   instance_->inputContextManager().registerProperty("moqi-state", &factory_);
+
+  // 组字中按 Shift 松开：拼音串直接上屏，然后切英文（对齐 Windows 版）。
+  //
+  // 用 PreInputMethod watcher 而非 keyEvent：fcitx5 默认 AltTriggerKeys=
+  // Shift_L，其热键 watcher（InputMethod phase）先于引擎执行，按下事件被
+  // filter 后分发器即 break，keyEvent 收不到组字中的 Shift。
+  //
+  // 只在释放时抢先上屏、不 filter，放行给热键 watcher 做 altTrigger 切换
+  //（reason=AltTrigger）。不要自己调 Instance::deactivate()：reason 为
+  // Deactivate 时 canAltTrigger() 在英文态为 false，再按 Shift 回不到中文。
+  shiftWatcher_ = instance_->watchEvent(
+      fcitx::EventType::InputContextKeyEvent,
+      fcitx::EventWatcherPhase::PreInputMethod,
+      [this](fcitx::Event& event) {
+        auto& keyEvent = static_cast<fcitx::KeyEvent&>(event);
+        if (!keyEvent.isRelease()) return;
+        const auto norm = keyEvent.origKey().normalize();
+        // 仅“单独按 Shift”，Shift+字母等组合键不动。
+        if (norm.sym() != FcitxKey_Shift_L && norm.sym() != FcitxKey_Shift_R) {
+          return;
+        }
+        if (norm.states() != fcitx::KeyStates{} &&
+            norm.states() != fcitx::KeyStates{fcitx::KeyState::Shift}) {
+          return;
+        }
+        auto* ic = keyEvent.inputContext();
+        auto* state = ic ? this->state(ic) : nullptr;
+        if (!state || !state->display().composing) return;
+        if (!core_.ensureEngine()) return;
+        RimeRuntime& runtime = RimeRuntime::instance();
+        const std::string raw = runtime.getInput(state->session());
+        if (!raw.empty()) ic->commitString(raw);
+        state->clearComposition();
+        state->updateUI(ic);
+      });
 }
 
 MoqiEngine::~MoqiEngine() = default;
@@ -174,23 +209,6 @@ void MoqiEngine::keyEvent(const fcitx::InputMethodEntry&, fcitx::KeyEvent& event
   // 键前组字状态（DaemonEngine::processKey 的 keyComposing_ 语义）。
   if (!isRelease) {
     state->setKeyComposingBefore(state->display().composing);
-  }
-
-  // 组字中按 Shift（松开）：拼音串直接上屏（用户要求 2026-12-17）。
-  // 必须在 process_key 之前拦截——rime 的 ascii_composer 默认行为是
-  // 清空组字并切换英文（拼音串因此"丢失"）。
-  if (isRelease && (event.rawKey().sym() == FcitxKey_Shift_L ||
-                    event.rawKey().sym() == FcitxKey_Shift_R) &&
-      state->keyComposingBefore()) {
-    const std::string raw = runtime.getInput(state->session());
-    if (!raw.empty()) {
-      ic->commitString(raw);
-      runtime.clearComposition(state->session());
-      state->setDisplay(moqi::DisplayState{});
-      state->updateUI(ic);
-    }
-    event.filterAndAccept();
-    return;
   }
 
   const DisplayState& before = state->display();

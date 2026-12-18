@@ -82,6 +82,8 @@ class MoqiEngine : public fcitx::InputMethodEngine {
   fcitx::Instance* instance_;
   EngineCore& core_;
   fcitx::FactoryFor<MoqiState> factory_;
+  // 组字中 Shift 松开：抢先上屏（PreInputMethod，先于 fcitx5 热键）。
+  std::unique_ptr<fcitx::HandlerTableEntry<fcitx::EventHandler>> shiftWatcher_;
 };
 
 class MoqiEngineFactory : public fcitx::AddonFactory {

@@ -73,7 +73,9 @@ EOF
 cat > $PREFIX/bin/start-moqi-fcitx5 << EOF
 #!/bin/bash
 export FCITX_DATA_DIRS="$PREFIX/share:/usr/share"
-export FCITX_ADDON_DIRS="/usr/lib/x86_64-linux-gnu/fcitx5:$PREFIX/lib/fcitx5"
+# 用户目录必须排在系统目录前：addonloader 对同名库 locateAll 按目录顺序逐个尝试，
+# 先加载成功者胜（fcitx5 addonloader.cpp）。排后则用户级 .so 永远被 deb 版覆盖。
+export FCITX_ADDON_DIRS="$PREFIX/lib/fcitx5:/usr/lib/x86_64-linux-gnu/fcitx5"
 export MOQI_RIME_LIB="$APPDATA_DIR/librime.so"
 export MOQI_RIME_DATA="$APPDATA_DIR/rime"
 export MOQI_RIME_LIB_PATH_UNUSED=1
