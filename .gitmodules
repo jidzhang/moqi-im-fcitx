@@ -1,0 +1,6 @@
+[submodule "extern/moqi-engine-core"]
+	path = extern/moqi-engine-core
+	url = git@github.com:jidzhang/moqi-engine-core.git
+[submodule "extern/jsoncpp"]
+	path = extern/jsoncpp
+	url = git@github.com:jidzhang/jsoncpp.git

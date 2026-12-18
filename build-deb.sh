@@ -21,6 +21,12 @@ BUILD=${BUILD:-/home/dev/github/moqi-im-fcitx/build}
 RIME_LIB=${RIME_LIB:-/home/dev/github/librime/build-linux/lib/librime.so}
 RIME_DATA=${RIME_DATA:-/home/dev/github/rime-frost}
 
+# submodule（moqi-engine-core / jsoncpp）必须就位，否则 cmake 报错不直观。
+if [ ! -f extern/moqi-engine-core/CMakeLists.txt ] || [ ! -f extern/jsoncpp/CMakeLists.txt ]; then
+  echo "==> 初始化 submodule" >&2
+  git submodule update --init --recursive
+fi
+
 echo "==> 组装目录 $PKG"
 rm -rf $STAGE
 mkdir -p $STAGE/DEBIAN \

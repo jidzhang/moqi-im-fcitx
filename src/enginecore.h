@@ -7,13 +7,14 @@
 //	流水线 + 错字提顶、短窗连贯记忆。跳过：AI/overlay/数字直通/
 //	分号次选（TSF 特有或依赖未随 Lite 移植的模块）。
 //
-//	组织方式：跨仓库引用 moqi-im-windows/MoqiTextService/{LocalRerank.cpp,
-//	LocalRerank.h}（TS_DIR），单一事实源，Windows/Linux 共享调优参数。
+//	组织方式：重排 / 连贯 / 错字记忆来自 moqi-engine-core 静态库
+//	（extern/moqi-engine-core submodule），与 moqi-im-windows / moqi-daemon
+//	共享同一份调优参数。
 //
 #ifndef MOQI_ENGINECORE_H_
 #define MOQI_ENGINECORE_H_
 
-#include "LocalRerank.h"
+#include <moqi/engine/LocalRerank.h>
 #include "moqi_rime_linux.h"
 
 #include <mutex>

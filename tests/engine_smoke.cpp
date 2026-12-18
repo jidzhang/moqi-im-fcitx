@@ -6,10 +6,10 @@
 //
 //	构建（不依赖 fcitx5）：
 //	  g++ -std=c++17 tests/engine_smoke.cpp src/enginecore.cpp \
-//	    ../moqi-im-windows/MoqiTextService/LocalRerank.cpp \
-//	    -I src -I ../moqi-im-windows/MoqiTextService \
-//	    -I ../moqi-im-windows/jsoncpp/include \
-//	    ../moqi-im-windows/jsoncpp/src/lib_json/*.cpp \
+//	    extern/moqi-engine-core/src/LocalRerank.cpp \
+//	    -I src -I extern/moqi-engine-core/include \
+//	    -I extern/jsoncpp/include \
+//	    extern/jsoncpp/src/lib_json/*.cpp \
 //	    -lpthread -ldl -o /tmp/engine_smoke
 //
 #include "enginecore.h"

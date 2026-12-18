@@ -6,7 +6,8 @@
 重排 + 错字记忆 + 短窗连贯）接入 fcitx5。对应 Windows 版仓库
 [`moqi-im-windows`](https://github.com/jidzhang/moqi-im-windows)（TSF 前端 +
 MoqiDaemon 进程），本仓库是其 fcitx5 等价物（引擎内嵌、进程内直调，
-Lite 口径：无 AI / 云剪贴板 / WebDAV）。
+Lite 口径：无 AI / 云剪贴板 / WebDAV）。两者共用
+[`moqi-engine-core`](https://github.com/jidzhang/moqi-engine-core)。
 
 ## 架构
 
@@ -17,15 +18,13 @@ fcitx5 (UI/候选窗)
        │                    箭头回退、raw 跟踪、rerank 流水线）
        ├─ moqi_rime_linux ← RimeCore.cpp 加载器契约的 Linux 实现
        │                    （dlopen 随包 librime.so，可选导出降级）
-       ├─ LocalRerank.cpp ← 跨仓库引用 moqi-im-windows/MoqiTextService/
-       │                    （单一事实源，Windows/Linux 共享调优参数）
+       ├─ moqi-engine-core ← 静态库 submodule（候选重排 / 短窗连贯 / 错字记忆，
+       │                    与 moqi-im-windows / moqi-daemon 共享同一份调优参数）
        └─ librime.so      ← jidzhang/librime fork 构建（含 octagram+lua 插件）
 ```
 
-单一事实源原则（与 moqi-daemon 相同）：引擎核心源码不复制，
-`CMakeLists.txt` 的 `MOQI_WIN_DIR` 跨仓库引用
-`../moqi-im-windows/MoqiTextService/{LocalRerank.cpp,LocalRerank.h}`。
-这些文件里的 Windows/Linux 分支用 `_WIN32` 宏隔离，Windows 构建零变化。
+引擎核心不在本仓库：重排 / 连贯 / 错字记忆来自 [`moqi-engine-core`](https://github.com/jidzhang/moqi-engine-core)
+（`extern/moqi-engine-core` submodule），Windows / Linux 两个前端共享同一份代码与调优参数。
 
 ## 构建
 
@@ -37,7 +36,8 @@ fcitx5 (UI/候选窗)
 | boost ≥1.83 | 源码构建（GitHub release tarball） | 只需 regex 静态库 |
 | librime fork | `jidzhang/librime`（master） | `make -f deps.mk` 先编 vendor 依赖 |
 | octagram/lua | 放入 `librime/plugins/{octagram,lua}` 合并构建 | 白霜必需 |
-| jsoncpp | `jidzhang/jsoncpp`（moqi-im-windows 的 submodule） | add_subdirectory |
+| jsoncpp | `extern/jsoncpp` submodule（`jidzhang/jsoncpp`） | add_subdirectory |
+| engine-core | `extern/moqi-engine-core` submodule | 静态库 |
 | 白霜数据 | `gaboolic/rime-frost`（上游保留） | 作为 rime shared_data_dir |
 
 ```bash

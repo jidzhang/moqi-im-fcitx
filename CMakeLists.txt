@@ -1,15 +1,15 @@
 cmake_minimum_required(VERSION 3.13)
 project(fcitx5-moqi VERSION 0.1.0 LANGUAGES CXX)
 
-# ---------------------------------------------------------------- 依赖布局 --
-# 与 moqi-daemon 相同的跨仓库引用原则（单一事实源）：
-# - 引擎核心源码：${TS_DIR}/LocalRerank.{cpp,h}（moqi-im-windows/MoqiTextService）
-# - jsoncpp     ：${WIN_DIR}/jsoncpp（jidzhang/jsoncpp submodule）
-# - librime     ：随包发布的 librime.so，运行时 dlopen（moqi_rime_linux.h）
-set(MOQI_WIN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../moqi-im-windows" CACHE PATH "moqi-im-windows checkout dir")
+# ------------------------------------------------------------------ 依赖布局 --
+# 引擎核心（候选重排 / 短窗连贯 / 错字记忆）：extern/moqi-engine-core
+# submodule（静态库，与 moqi-im-windows / moqi-daemon 共享同一份调优参数）。
+# jsoncpp：extern/jsoncpp submodule（jidzhang/jsoncpp，与 engine-core 消费者约定一致）。
+# librime：随包发布的 librime.so，运行时 dlopen（moqi_rime_linux.h）。
+set(MOQI_ENGINE_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/extern/moqi-engine-core" CACHE PATH "moqi-engine-core dir")
+set(MOQI_JSONCPP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/extern/jsoncpp" CACHE PATH "jsoncpp dir")
 # librime fork 源码路径（编译期 include rime_api.h；运行时 dlopen，无链接依赖）
 set(MOQI_RIME_INC "${CMAKE_CURRENT_SOURCE_DIR}/../librime/src" CACHE PATH "librime src dir for rime_api.h")
-set(TS_DIR "${MOQI_WIN_DIR}/MoqiTextService")
 
 set(MOQI_VERSION ${PROJECT_VERSION})
 
@@ -20,9 +20,14 @@ set(MOQI_RIME_DATA_BUILD "" CACHE PATH "rime shared data dir (rime-frost) for de
 # ------------------------------------------------------------------ jsoncpp --
 set(JSONCPP_WITH_TESTS OFF CACHE BOOL "" FORCE)
 set(JSONCPP_WITH_POST_BUILD_UNITTEST OFF CACHE BOOL "" FORCE)
-# 本目标自身是 MODULE（.so），jsoncpp 静态库必须以 PIC 编译。
+# 本目标自身是 MODULE（.so），静态库必须以 PIC 编译。
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-add_subdirectory("${MOQI_WIN_DIR}/jsoncpp" jsoncpp EXCLUDE_FROM_ALL)
+add_subdirectory("${MOQI_JSONCPP_DIR}" jsoncpp EXCLUDE_FROM_ALL)
+
+# ------------------------------------------------------------ engine-core --
+# jsoncpp 由本宿主提供（engine-core 约定的接口目标名）。
+add_library(moqi_engine_core::jsoncpp ALIAS jsoncpp_static)
+add_subdirectory("${MOQI_ENGINE_CORE_DIR}" moqi-engine-core EXCLUDE_FROM_ALL)
 
 # ------------------------------------------------------------------- addon --
 find_package(Fcitx5Core REQUIRED)
@@ -38,22 +43,17 @@ add_library(fcitx5-moqi MODULE
   src/enginecore.cpp
   src/enginecore.h
   src/moqi_rime_linux.h
-  src/moqi_compat.h
-  "${TS_DIR}/LocalRerank.cpp"
-  "${TS_DIR}/LocalRerank.h"
 )
 target_include_directories(fcitx5-moqi PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/src"
-  "${TS_DIR}"
   "${MOQI_RIME_INC}"
-  "${jsoncpp_SOURCE_DIR}/include"
 )
 target_compile_definitions(fcitx5-moqi PRIVATE
   MOQI_FCITX_VERSION="${PROJECT_VERSION}"
   MOQI_RIME_LIB_BUILD="${MOQI_RIME_LIB_BUILD}"
   MOQI_RIME_DATA_BUILD="${MOQI_RIME_DATA_BUILD}"
 )
-target_link_libraries(fcitx5-moqi PRIVATE Fcitx5::Core jsoncpp_static ${CMAKE_DL_LIBS} Threads::Threads)
+target_link_libraries(fcitx5-moqi PRIVATE Fcitx5::Core moqi::engine_core ${CMAKE_DL_LIBS} Threads::Threads)
 
 # ------------------------------------------------------------------ install --
 set(MOQI_FCITX_LIBDIR "${FCITX_INSTALL_ADDONDIR}" CACHE PATH "fcitx5 addon install dir")
