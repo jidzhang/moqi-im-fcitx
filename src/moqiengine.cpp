@@ -219,8 +219,12 @@ void MoqiEngine::keyEvent(const fcitx::InputMethodEntry&, fcitx::KeyEvent& event
                        /*displayedCursorOverride=*/false, before);
 
   if (!handled) {
-    if (!isRelease) return;  // 透传给应用
-    // 释放键未消费：直接透传。
+    if (!isRelease) return;  // 按下未消费：透传给应用
+    // 释放键永远不透传：rime 只消费按下、拒绝释放，若原样发给应用，
+    // 部分应用（deepin editor / 部分 Qt 版本）会把孤立的 key-release 当作
+    // 字符输入——拼音串因此漏进编辑器（2026-12-19 调试日志实锤：每个键的
+    // 松开事件都走此分支漏出）。
+    event.filter();
     return;
   }
 
