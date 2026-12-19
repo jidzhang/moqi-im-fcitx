@@ -182,10 +182,21 @@ if [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != "root" ]; then
     USERHOME=$(getent passwd "$SUDO_USER" | cut -d: -f6)
     if [ -n "$USERHOME" ] && [ -d "$USERHOME" ] && [ -d /usr/share/moqi-im/rime/build ]; then
         mkdir -p "$USERHOME/.local/share/moqi-im/rime"
+        # 用户目录的 rime 配置必须同步刷新：librime 部署时用户目录的
+        # *.custom.yaml 优先级高于系统目录，旧版残留（如指向已移除模型
+        # zh-moqi 的 grammar/language）会覆盖 deb 的预编译 schema 并触发
+        # 重新部署——引擎加载失败、按键漏出（2026-12-19 升级实测）。
+        # 这些是本包管理的文件，覆盖即正确语义；用户词典 userdb 不在此列。
+        for f in rime_frost.custom.yaml default.custom.yaml \
+                 rime_frost_double_pinyin.custom.yaml rime_frost_double_pinyin_flypy.custom.yaml \
+                 rime_frost_double_pinyin_mspy.custom.yaml rime_frost_double_pinyin_sogou.custom.yaml; do
+            [ -f "/usr/share/moqi-im/rime/$f" ] && cp "/usr/share/moqi-im/rime/$f" "$USERHOME/.local/share/moqi-im/rime/$f" 2>/dev/null || true
+        done
         cp -a /usr/share/moqi-im/rime/build "$USERHOME/.local/share/moqi-im/rime/" 2>/dev/null || true
         cp /usr/share/moqi-im/rime/zh-moqi-lite.gram "$USERHOME/.local/share/moqi-im/rime/" 2>/dev/null || true
         chown -R "$SUDO_USER":"$SUDO_USER" "$USERHOME/.local/share/moqi-im/rime/build" \
-             "$USERHOME/.local/share/moqi-im/rime/zh-moqi-lite.gram" 2>/dev/null || true
+             "$USERHOME/.local/share/moqi-im/rime/zh-moqi-lite.gram" \
+             "$USERHOME/.local/share/moqi-im/rime/"*.custom.yaml 2>/dev/null || true
     fi
 fi
 # ---- 重启正在运行的 fcitx5（必须）：dpkg 只换了磁盘上的 .so 与数据，
