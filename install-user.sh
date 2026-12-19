@@ -53,9 +53,19 @@ mkdir -p $HOME/.config/fcitx5
 cat > $HOME/.local/share/moqi-im/rime/default.custom.yaml << 'EOF'
 patch:
   schema_list:
-    - schema: rime_frost
+    - schema: rime_frost             # 全拼（默认）
+    - schema: rime_frost_double_pinyin        # 双拼·自然码
+    - schema: rime_frost_double_pinyin_flypy  # 双拼·小鹤
+    - schema: rime_frost_double_pinyin_mspy   # 双拼·微软
+    - schema: rime_frost_double_pinyin_sogou  # 双拼·搜狗
+    - schema: rime_frost_wubi86               # 五笔86
   menu/page_size: 5
 EOF
+# 双拼方案与全拼共享 engine/词典（同一份补丁适用；Control+grave 选单切换）
+for DP in rime_frost_double_pinyin rime_frost_double_pinyin_flypy \
+          rime_frost_double_pinyin_mspy rime_frost_double_pinyin_sogou; do
+  cp /home/dev/github/moqi-im-fcitx/data/rime/rime_frost.custom.yaml $APPDATA_DIR/rime/$DP.custom.yaml
+done
 cat > $HOME/.config/fcitx5/profile << 'EOF'
 [Groups/0]
 Name=Default

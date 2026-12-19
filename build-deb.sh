@@ -69,9 +69,19 @@ cp data/fcitx5/config $STAGE/etc/xdg/fcitx5/config
 cat > $RIME/default.custom.yaml << 'EOF'
 patch:
   schema_list:
-    - schema: rime_frost
+    - schema: rime_frost             # 全拼（默认）
+    - schema: rime_frost_double_pinyin        # 双拼·自然码
+    - schema: rime_frost_double_pinyin_flypy  # 双拼·小鹤
+    - schema: rime_frost_double_pinyin_mspy   # 双拼·微软
+    - schema: rime_frost_double_pinyin_sogou  # 双拼·搜狗
+    - schema: rime_frost_wubi86               # 五笔86
   menu/page_size: 5
 EOF
+# 双拼方案与全拼共享 engine/词典（同一份补丁适用；Control+grave 选单切换）
+for DP in rime_frost_double_pinyin rime_frost_double_pinyin_flypy \
+          rime_frost_double_pinyin_mspy rime_frost_double_pinyin_sogou; do
+  cp data/rime/rime_frost.custom.yaml $RIME/$DP.custom.yaml
+done
 # 死 schema（无引用者；radical_pinyin/rime_frost_aux/cangjie5/stroke/luna_pinyin
 # 不可删——拆字反查/辅码/音形依赖，见 build.ps1 审计注释）
 rm -f $RIME/bopomofo.schema.yaml $RIME/bopomofo_express.schema.yaml \
@@ -85,6 +95,22 @@ rm -f $RIME/bopomofo.schema.yaml $RIME/bopomofo_express.schema.yaml \
 # 显示为方块（2026-12-19 用户反馈，无头驱动实测确认）。删词典一次性解决
 # 整类劫持；生僻字仍可拆字反查输入。
 sed -i '/cn_dicts\/GB18030-2022/d' $RIME/rime_frost.dict.yaml
+
+# ---- 预编译词库（标准档：安装即可用，无首跑编译，对齐 Windows 标准档）----
+# 打包期无头部署一次，产物收进 deb 的 /usr/share/moqi-im/rime/build/。
+# 运行期 librime 资源解析器在用户 build 缺失时自动回退该目录
+#（service.cc: fallback_root_path = prebuilt_data_dir），首键即用。
+echo "==> 预编译词库（约 3~5 分钟）"
+PREBUILT_TMP=$(mktemp -d)
+g++ -std=c++17 tests/rime_deploy_tool.cpp src/enginecore.cpp \
+    extern/moqi-engine-core/src/LocalRerank.cpp \
+    -I src -I extern/moqi-engine-core/include -I extern/jsoncpp/include \
+    -I /home/dev/github/librime/src extern/jsoncpp/src/lib_json/*.cpp \
+    -lpthread -ldl -o /tmp/rime_deploy_tool
+/tmp/rime_deploy_tool "$RIME_LIB" "$RIME" "$PREBUILT_TMP"
+mkdir -p $RIME/build
+cp -a $PREBUILT_TMP/build/. $RIME/build/
+rm -rf $PREBUILT_TMP /tmp/rime_deploy_tool
 
 cat > $STAGE/DEBIAN/control << EOF
 Package: moqi-im-fcitx
@@ -140,6 +166,18 @@ if [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != "root" ]; then
         fi
         printf "run_im fcitx5\n" > "$USERHOME/.xinputrc"
         chown "$SUDO_USER":"$SUDO_USER" "$USERHOME/.xinputrc" 2>/dev/null || true
+    fi
+fi
+# ---- 预编译词库部署到当前用户目录（标准档：安装即可用）----
+# 覆盖式拷贝：升级时旧 build 产物与新词典源不一致会触发首键重编，
+# 这里直接刷成 deb 内置的预编译产物，升级同样免编译。userdb（用户
+# 词频）在另一目录，不受影响。
+if [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != "root" ]; then
+    USERHOME=$(getent passwd "$SUDO_USER" | cut -d: -f6)
+    if [ -n "$USERHOME" ] && [ -d "$USERHOME" ] && [ -d /usr/share/moqi-im/rime/build ]; then
+        mkdir -p "$USERHOME/.local/share/moqi-im/rime"
+        cp -a /usr/share/moqi-im/rime/build "$USERHOME/.local/share/moqi-im/rime/" 2>/dev/null || true
+        chown -R "$SUDO_USER":"$SUDO_USER" "$USERHOME/.local/share/moqi-im/rime/build" 2>/dev/null || true
     fi
 fi
 echo "moqi-im: 默认输入法框架已切换为 fcitx5。"

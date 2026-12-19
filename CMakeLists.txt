@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.13)
-project(fcitx5-moqi VERSION 0.1.0 LANGUAGES CXX)
+project(fcitx5-moqi VERSION 1.0.0 LANGUAGES CXX)
 
 # ------------------------------------------------------------------ 依赖布局 --
 # 引擎核心（候选重排 / 短窗连贯 / 错字记忆）：extern/moqi-engine-core
