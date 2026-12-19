@@ -188,6 +188,22 @@ if [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != "root" ]; then
              "$USERHOME/.local/share/moqi-im/rime/zh-moqi-lite.gram" 2>/dev/null || true
     fi
 fi
+# ---- 重启正在运行的 fcitx5（必须）：dpkg 只换了磁盘上的 .so 与数据，
+# 安装前已在运行的旧进程仍用内存里的旧插件跑在新数据上——引擎异常、
+# 按键直接漏进编辑器（2026-12-19 实测：装完立刻打字拼音串上屏）。
+# 以桌面用户身份重启（不用 -r，避免重置用户配置）。
+if [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != "root" ]; then
+    pkill -x fcitx5 2>/dev/null || true
+    sleep 1
+    # DISPLAY 从用户进程环境里取（postinst 跑在 root 环境，通常为空）。
+    UDISPLAY=$(cat /proc/$(pgrep -u "$SUDO_USER" -x dde-desktop 2>/dev/null | head -1)/environ 2>/dev/null | tr '\0' '\n' | grep '^DISPLAY=' | cut -d= -f2)
+    [ -z "$UDISPLAY" ] && UDISPLAY=":0"
+    if command -v sudo >/dev/null 2>&1; then
+        sudo -u "$SUDO_USER" env DISPLAY="$UDISPLAY" XDG_RUNTIME_DIR="/run/user/$(id -u "$SUDO_USER")" \
+            DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u "$SUDO_USER")/bus" \
+            fcitx5 -d >/dev/null 2>&1 || true
+    fi
+fi
 echo "moqi-im: 默认输入法框架已切换为 fcitx5。"
 echo "moqi-im: 请【注销并重新登录】使 fcitx5 成为会话输入法，然后即可使用墨奇拼音。"
 echo "moqi-im: 整句增强：将 .gram 文件放入 ~/.local/share/moqi-im/rime/ 即自动启用。"
