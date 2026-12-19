@@ -26,15 +26,19 @@ printf 'Theme=moqi\nFullWidthHighlight=False\nFont=Noto Sans CJK SC 14\n' > $HOM
 
 # 2) 引擎与数据（用户目录，不污染系统）
 # lite 口径（对齐 Windows lite 档）：无预编译词库（首跑现场编译）、
-# 无 gram（整句弱化；想要整句效果把 .gram 放入 ~/.local/share/moqi-im/rime/）
+# 整句 grammar 模型：自训 lite 版（1.1MB），实测能过滤垃圾组句而上游
+# 7.3MB 版无此效果（无头驱动 A/B，2026-12-19）——随安装部署到用户目录。
+# 换模型：重新训练后替换 /home/dev/github/zh-moqi-lite.gram 即可。
+GRAM=${GRAM:-/home/dev/github/zh-moqi-lite.gram}
 mkdir -p $APPDATA_DIR
 cp $RIME_LIB $APPDATA_DIR/librime.so
 if [ ! -f $APPDATA_DIR/rime/rime_frost.schema.yaml ]; then
   rm -rf $APPDATA_DIR/rime
   cp -r $RIME_DATA $APPDATA_DIR/rime
   rm -rf $APPDATA_DIR/rime/.github $APPDATA_DIR/rime/others
-  rm -f  $APPDATA_DIR/rime/zh-moqi.gram
 fi
+rm -f $APPDATA_DIR/rime/zh-moqi.gram   # 移除上游稀疏版（rime-frost 自带）
+cp "$GRAM" $APPDATA_DIR/rime/zh-moqi-lite.gram
 # lua 脚本强制补齐（librime-lua autoload 搜索 <shared_data_dir>/lua/）
 [ -d $APPDATA_DIR/rime/lua ] || cp -r $RIME_DATA/lua $APPDATA_DIR/rime/lua
 # rerank 大表（LocalRerank 读 $MOQI_RIME_DATA/zh-bigram.tsv）
@@ -45,6 +49,9 @@ cp /home/dev/github/moqi-im-fcitx/data/rime/lua/shift_commit.lua $APPDATA_DIR/ri
 # 生僻字登记非普通话音节（𫸴 U+2BB34 读 "fe"）会精确命中并吞掉 fei 补全，
 # 且候选窗字体无 Ext-E 字形时显示为方块（2026-12-19 用户反馈）。
 sed -i '/cn_dicts\/GB18030-2022/d' $APPDATA_DIR/rime/rime_frost.dict.yaml
+# octagram 运行时从用户目录加载 gram
+mkdir -p $HOME/.local/share/moqi-im/rime
+cp "$GRAM" $HOME/.local/share/moqi-im/rime/zh-moqi-lite.gram
 mkdir -p $HOME/.config/fcitx5
 cp /home/dev/github/moqi-im-fcitx/data/fcitx5/config $HOME/.config/fcitx5/config
 

@@ -58,7 +58,13 @@ printf 'Theme=moqi\nFullWidthHighlight=False\nFont=Noto Sans CJK SC 14\n' > $STA
 cp -r $RIME_DATA $STAGE/usr/share/moqi-im/rime
 RIME=$STAGE/usr/share/moqi-im/rime
 rm -rf $RIME/.github $RIME/.git $RIME/README.md $RIME/LICENSE $RIME/others               # 96MB 文档图片/参考表
-rm -f  $RIME/zh-moqi.gram                       # inert 完整版 gram 外置提供
+# 整句 grammar 模型：自训 lite 版（1.1MB）替换上游稀疏版（7.3MB）。无头驱动 A/B
+# 实测（2026-12-19）：lite 能过滤垃圾组句（如"现在事件不造"），上游版无此效果；
+# 上游注释"几乎不起作用"描述的是其自身模型，不适用于高质量语料训练的模型。
+# octagram 运行时从用户目录加载，postinst 负责播种到用户目录。
+GRAM=${GRAM:-/home/dev/github/zh-moqi-lite.gram}
+rm -f $RIME/zh-moqi.gram            # 移除上游稀疏版（模型改由配置指定 zh-moqi-lite）
+cp "$GRAM" $RIME/zh-moqi-lite.gram  # 模型以原名随包，grammar/language 指向它
 rm -f  $RIME/zh-bigram.tsv
 mkdir -p $RIME/data
 cp /home/dev/github/moqi-ime/input_methods/rime/zh-bigram.tsv $RIME/zh-bigram.tsv
@@ -177,7 +183,9 @@ if [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != "root" ]; then
     if [ -n "$USERHOME" ] && [ -d "$USERHOME" ] && [ -d /usr/share/moqi-im/rime/build ]; then
         mkdir -p "$USERHOME/.local/share/moqi-im/rime"
         cp -a /usr/share/moqi-im/rime/build "$USERHOME/.local/share/moqi-im/rime/" 2>/dev/null || true
-        chown -R "$SUDO_USER":"$SUDO_USER" "$USERHOME/.local/share/moqi-im/rime/build" 2>/dev/null || true
+        cp /usr/share/moqi-im/rime/zh-moqi-lite.gram "$USERHOME/.local/share/moqi-im/rime/" 2>/dev/null || true
+        chown -R "$SUDO_USER":"$SUDO_USER" "$USERHOME/.local/share/moqi-im/rime/build" \
+             "$USERHOME/.local/share/moqi-im/rime/zh-moqi-lite.gram" 2>/dev/null || true
     fi
 fi
 echo "moqi-im: 默认输入法框架已切换为 fcitx5。"

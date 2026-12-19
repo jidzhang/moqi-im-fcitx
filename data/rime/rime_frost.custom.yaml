@@ -11,6 +11,14 @@
 #   （3.14），再按一次 "." 变句号（3。）。清空后数字后按 "." 直接出"。"，
 #   小数无法输入（2026-12-18 用户反馈回归，此前误删）。
 patch:
+  # 开启 grammar 支持（octagram 整句语言模型）：白霜 schema 未配置
+  # translator/contextual_suggestions，模型从未被翻译器查询——上游注释
+  # "几乎不起作用"实为开关缺失（2026-12-19 无头驱动 A/B 实测确认）。
+  translator/contextual_suggestions: true
+  # grammar 模型选择（文件名 = <user_data_dir>/<language>.gram，保持模型
+  # 原名不改——文件名即出处）。当前用 lite 版（1.1MB），换 full 版改此处
+  # 并替换部署目录里的 zh-moqi-full.gram 即可。
+  grammar/language: zh-moqi-lite
   engine/processors:
     - lua_processor@*shift_commit
     - lua_processor@*select_character
