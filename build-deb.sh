@@ -79,6 +79,13 @@ rm -f $RIME/bopomofo.schema.yaml $RIME/bopomofo_express.schema.yaml \
       $RIME/rime_frost_double_pinyin_abc.schema.yaml \
       $RIME/rime_frost_double_pinyin_ziguang.schema.yaml
 
+# GB18030-2022 覆盖词典移出 import_tables（上游标注“按需启用”却默认启用）。
+# 它给生僻字登记非普通话音节（如 𫸴 U+2BB34 读 "fe"，weight 0）——“fe” 精确
+# 命中该音节后吞掉 fei 补全，生僻字成为首候选；候选窗字体无 Ext-E 字形时
+# 显示为方块（2026-12-19 用户反馈，无头驱动实测确认）。删词典一次性解决
+# 整类劫持；生僻字仍可拆字反查输入。
+sed -i '/cn_dicts\/GB18030-2022/d' $RIME/rime_frost.dict.yaml
+
 cat > $STAGE/DEBIAN/control << EOF
 Package: moqi-im-fcitx
 Version: $VERSION

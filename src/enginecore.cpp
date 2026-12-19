@@ -75,6 +75,11 @@ bool EngineCore::ensureEngine() {
   const std::string dataRoot = homeDir() + "/.local/share/moqi-im";
   appDataRoot_ = dataRoot;
   userDataDir_ = dataRoot + "/rime";
+  // 测试隔离：无头驱动与运行中的 fcitx5 共享用户词典会撞 LevelDB 锁，
+  // 测试用拷贝目录（daemon 测试同款需求）。
+  if (const char* envUser = ::getenv("MOQI_RIME_USER_DATA")) {
+    if (*envUser) userDataDir_ = envUser;
+  }
   ensureDir(homeDir() + "/.local/share");
   ensureDir(dataRoot);
   ensureDir(userDataDir_);

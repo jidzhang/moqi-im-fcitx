@@ -41,6 +41,10 @@ fi
 cp /home/dev/github/moqi-ime/input_methods/rime/zh-bigram.tsv $APPDATA_DIR/rime/zh-bigram.tsv
 cp /home/dev/github/moqi-im-fcitx/data/rime/rime_frost.custom.yaml $APPDATA_DIR/rime/rime_frost.custom.yaml
 cp /home/dev/github/moqi-im-fcitx/data/rime/lua/shift_commit.lua $APPDATA_DIR/rime/lua/shift_commit.lua
+# GB18030-2022 覆盖词典移出 import_tables（详见 build-deb.sh 同名 sed 注释）:
+# 生僻字登记非普通话音节（𫸴 U+2BB34 读 "fe"）会精确命中并吞掉 fei 补全，
+# 且候选窗字体无 Ext-E 字形时显示为方块（2026-12-19 用户反馈）。
+sed -i '/cn_dicts\/GB18030-2022/d' $APPDATA_DIR/rime/rime_frost.dict.yaml
 mkdir -p $HOME/.config/fcitx5
 cp /home/dev/github/moqi-im-fcitx/data/fcitx5/config $HOME/.config/fcitx5/config
 
